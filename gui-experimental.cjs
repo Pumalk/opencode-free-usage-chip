@@ -230,16 +230,6 @@ module.exports = Plugin.define({
       }
 
       lines.push(`Сброс: ${clock(reset)} (через ${duration(reset - now)})`)
-
-      const seen = known()
-      if (seen.length > 1) {
-        lines.push(`Все обрывы (шаги): ${seen.map((h) => h.steps).join(", ")}`)
-        const withTokens = seen.filter((h) => Number.isFinite(h.tokens) && h.tokens > 0)
-        if (withTokens.length > 1) {
-          lines.push(`Все обрывы (токены): ${withTokens.map((h) => tokens(h.tokens)).join(", ")}`)
-        }
-      }
-
       lines.push("Точной квоты OpenCode не публикует: она общая на аккаунт и сеть.")
       if (failed()) lines.push("Не удалось обновить статистику — проверьте сервер OpenCode.")
       return lines.join("\n")
@@ -272,9 +262,6 @@ module.exports = Plugin.define({
 
       const tf = tokenFloor()
       if (tf) parts.push(`токены ${tokens(totalTokens())}/${tokens(tf)}`)
-
-      const seen = known()
-      if (seen.length > 1) parts.push(`обрывы ${seen.map((h) => h.steps).join("/")}`)
       return parts.join(" · ")
     }
 
