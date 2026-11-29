@@ -1,0 +1,33 @@
+{
+  "name": "opencode-free-usage-chip",
+  "version": "0.3.0",
+  "description": "OpenCode Desktop header chip: Free-plan requests used, the earliest known cutoff, a pace forecast and the exact reset time.",
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "desktop",
+    "free",
+    "usage",
+    "quota",
+    "chip"
+  ],
+  "license": "MIT",
+  "author": "Pumalk",
+  "type": "commonjs",
+  "exports": {
+    "./gui-experimental": "./gui-experimental.cjs"
+  },
+  "files": [
+    "gui-experimental.cjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Pumalk/opencode-free-usage-chip.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Pumalk/opencode-free-usage-chip/issues"
+  },
+  "homepage": "https://github.com/Pumalk/opencode-free-usage-chip#readme"
+}
