@@ -14,11 +14,11 @@ const DEFAULTS = {
   // Absolute thresholds, used only when `limit` is pinned.
   warn: 60,
   danger: 90,
-  // Thresholds on the risk ratio, i.e. used / smallest observed cutoff.
+  // Thresholds on the risk ratio, i.e. used / average observed cutoff.
   warnRatio: 0.6,
   dangerRatio: 0.9,
-  // How far back the smallest cutoff is taken from.
-  floorDays: 14,
+  // How far back the cutoffs are averaged over.
+  avgDays: 30,
   // Warn this many requests before the cutoff.
   warnBefore: 10,
   // Show toasts for the warnings above.
@@ -28,7 +28,7 @@ const DEFAULTS = {
   resetMinuteUtc: 41,
   refreshMs: 5_000,
   historyMs: 300_000,
-  maxSessions: 8,
+  maxSessions: 20,
 }
 
 function num(value, fallback) {
@@ -115,7 +115,7 @@ module.exports = Plugin.define({
     o.refreshMs = Math.max(2_000, o.refreshMs)
     o.historyMs = Math.max(30_000, o.historyMs)
     o.limit = Math.max(0, o.limit)
-    o.floorDays = Math.max(1, o.floorDays)
+    o.avgDays = Math.max(1, o.avgDays)
     o.warnBefore = Math.max(0, o.warnBefore)
     o.maxSessions = Math.max(1, Math.min(30, o.maxSessions))
 
@@ -157,22 +157,24 @@ module.exports = Plugin.define({
 
     const recentCutoffs = () => {
       const hits = known()
-      const since = Date.now() - o.floorDays * DAY_MS
+      const since = Date.now() - o.avgDays * DAY_MS
       const recent = hits.filter((h) => h.at >= since)
       return recent.length ? recent : hits
     }
 
-    // The smallest recent cutoff: the earliest the limit is known to have hit.
-    const stepFloor = () => {
-      const pool = recentCutoffs()
-      return pool.length ? pool.reduce((min, h) => Math.min(min, h.steps), Infinity) : 0
-    }
+    const mean = (values) =>
+      values.length ? Math.round(values.reduce((sum, v) => sum + v, 0) / values.length) : 0
 
-    // The same floor measured in tokens, for comparison.
-    const tokenFloor = () => {
-      const pool = recentCutoffs().filter((h) => Number.isFinite(h.tokens) && h.tokens > 0)
-      return pool.length ? pool.reduce((min, h) => Math.min(min, h.tokens), Infinity) : 0
-    }
+    // The average cutoff over the last `avgDays`: the typical place the limit hits.
+    const stepBase = () => mean(recentCutoffs().map((h) => h.steps))
+
+    // The same average measured in tokens, for comparison.
+    const tokenBase = () =>
+      mean(
+        recentCutoffs()
+          .filter((h) => Number.isFinite(h.tokens) && h.tokens > 0)
+          .map((h) => h.tokens),
+      )
 
     const lastCutoff = () => {
       const hits = known()
@@ -199,13 +201,13 @@ module.exports = Plugin.define({
       if (o.limit > 0) {
         lines.push(`Ручной лимит: ${o.limit}, осталось ~${Math.max(0, o.limit - u)}`)
       } else {
-        const f = stepFloor()
+        const f = stepBase()
         const last = lastCutoff()
         if (f) {
           lines.push(
             u >= f
-              ? `Порог ${f} уже пройден: лимит может сработать в любой момент.`
-              : `Порог ${f} (самый ранний обрыв), осталось ~${f - u}.`,
+              ? `В среднем лимит срабатывает на ${f} запросах — вы уже выше среднего.`
+              : `Средний порог ${f} запросов за ${o.avgDays} дн., осталось ~${f - u}.`,
           )
         }
         if (last) lines.push(`Последний обрыв: ${last.steps} запросов (${stamp(last.at)})`)
@@ -218,7 +220,7 @@ module.exports = Plugin.define({
           else lines.push(`Темп: ${rate(p)}`)
         }
 
-        const tf = tokenFloor()
+        const tf = tokenBase()
         if (tf) {
           const t = totalTokens()
           lines.push(
@@ -247,9 +249,9 @@ module.exports = Plugin.define({
       } else if (o.limit > 0) {
         parts.push(`ручной лимит ${o.limit}, осталось ~${Math.max(0, o.limit - u)}`)
       } else {
-        const f = stepFloor()
+        const f = stepBase()
         const last = lastCutoff()
-        if (f) parts.push(u >= f ? `порог ${f} пройден` : `порог ${f}, осталось ~${f - u}`)
+        if (f) parts.push(u >= f ? `средний порог ${f} пройден` : `порог ${f}, осталось ~${f - u}`)
 
         const p = pace()
         const eta = p && f ? forecast(now, u, f) : null
@@ -260,7 +262,7 @@ module.exports = Plugin.define({
 
       parts.push(`сброс ${clock(reset)} через ${shortDuration(reset - now)}`)
 
-      const tf = tokenFloor()
+      const tf = tokenBase()
       if (tf) parts.push(`токены ${tokens(totalTokens())}/${tokens(tf)}`)
       return parts.join(" · ")
     }
@@ -277,7 +279,7 @@ module.exports = Plugin.define({
     // One warning per window, only on a real transition, never on plugin load.
     const maybeWarn = (now, u) => {
       if (o.limit > 0) return
-      const f = stepFloor()
+      const f = stepBase()
       if (!f) return
       const win = windowStart(now)
       if (warnedWindow === win || prevUsed === null) return
@@ -285,15 +287,15 @@ module.exports = Plugin.define({
       if (u >= f && prevUsed < f) {
         warnedWindow = win
         toast(
-          "Порог бесплатных запросов пройден",
-          `Вы прошли ${f} запросов — лимит может сработать в любой момент.`,
+          "Запросов больше среднего порога",
+          `В среднем лимит срабатывает на ${f} запросах. Выше — он может сработать в любой момент.`,
           "warning",
         )
       } else if (o.warnBefore > 0 && u >= f - o.warnBefore && prevUsed < f - o.warnBefore) {
         warnedWindow = win
         const eta = forecast(now, u, f)
         toast(
-          "Скоро порог бесплатных запросов",
+          "Скоро средний порог бесплатных запросов",
           `Осталось ~${f - u} запросов до порога ${f}.` +
             (eta ? ` При текущем темпе — ${duration(eta)}.` : ""),
           "info",
@@ -504,7 +506,7 @@ module.exports = Plugin.define({
     void listen()
 
     const showDetails = () => {
-      const f = o.limit > 0 ? o.limit : stepFloor()
+      const f = o.limit > 0 ? o.limit : stepBase()
       const ratio = f ? used() / f : 0
       toast(
         `Free usage: ${used()}${f ? `/${f}` : ""}`,
@@ -574,7 +576,7 @@ module.exports = Plugin.define({
             return
           }
 
-          const f = pinned ? o.limit : stepFloor()
+          const f = pinned ? o.limit : stepBase()
           const ratio = f ? u / f : 0
           const past = !pinned && f > 0 && u >= f
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- The denominator is the **average** cutoff over the last 30 days (`avgDays`) instead of the smallest one. The minimum made the chip show `70/66` in red while requests still went through.
+- Nothing is written to disk: the history is kept in memory and re-read from the server.
+- More sessions are scanned (`maxSessions` 20) so a month of cutoffs fits.
+
 ## 0.3.0
 
 - Pace forecast: requests per hour over the last hour, and "cutoff in ~N min".
