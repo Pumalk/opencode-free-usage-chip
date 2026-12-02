@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- The counter no longer drops after a session is closed. OpenCode deletes closed sessions from its local database, so `session/stats` used to lose their requests (down to `0 out of 109`). The plugin now keeps the highest count seen in the current window in memory (`ctx.storage.memory`) and never goes backwards inside one window.
+- Nothing is persisted to disk; the mark is reset automatically when the window changes.
+
 ## 0.4.0
 
 - The denominator is the **average** cutoff over the last 30 days (`avgDays`) instead of the smallest one. The minimum made the chip show `70/66` in red while requests still went through.

@@ -1,6 +1,6 @@
 # opencode-free-usage-chip
 
-**Версия: 0.4.0**
+**Версия: 0.4.1**
 
 Чип в шапке сессии OpenCode Desktop: сколько запросов вы сделали на Free-плане, насколько вы близко к среднему порогу, после которого лимит срабатывал, и точное время сброса.
 
@@ -58,6 +58,10 @@ OpenCode не отдаёт остаток бесплатных запросов:
 
 Брать минимум оказалось плохо: чип показывал `70/66` и краснел, хотя запросы продолжали проходить — «70 из 66» читается как ошибка. Поэтому плагин берёт **среднее по всем обрывам за последние 30 дней**. Это середина диапазона: ниже неё вы в запасе, выше — лимит, скорее всего, уже близко.
 
+## Почему счётчик не уменьшается
+
+Закрытые сессии OpenCode удаляются из локальной базы, поэтому `session/stats` со временем начинает показывать меньше запросов, чем вы реально потратили — вплоть до `0 из 109` после завершения большой сессии. Плагин запоминает максимум, увиденный в текущем окне, и внутри одного окна счётчик не идёт назад: даже если сессия исчезла, её запросы остаются учтёнными. Отметка живёт в памяти плагина (`ctx.storage.memory`), на диск ничего не пишется, а с новым окном начинается заново.
+
 ## Опции
 
 ```jsonc
@@ -90,7 +94,7 @@ OpenCode не отдаёт остаток бесплатных запросов:
 5. Живая ошибка сразу переключает чип в `⛔`; следующий успешный шаг или сам сброс возвращают его обратно.
 6. Темп считается за последний час и превращается в прогноз «порог через ~1 ч».
 
-Плагин ничего не пишет на диск — ни в конфиг, ни во временные файлы. История каждый раз перечитывается с сервера и живёт только в памяти, поэтому переживает перезагрузку плагина и приложения, а мусора после себя не оставляет.
+Плагин ничего не пишет на диск — ни в конфиг, ни во временные файлы. История каждый раз перечитывается с сервера, а отметка максимума живёт в памяти плагина, поэтому мусора после себя не остаётся.
 
 ## Ограничения
 
@@ -109,7 +113,7 @@ MIT
 
 # opencode-free-usage-chip
 
-**Version: 0.4.0**
+**Version: 0.4.1**
 
 A tiny chip in the OpenCode Desktop session header that shows how many requests you have made on the Free plan today, how close you are to the average point where the limit has stopped you, and the exact time of the reset.
 
@@ -165,6 +169,10 @@ OpenCode does not expose a remaining-free-requests API: `experimental.usage.limi
 
 Using the minimum turned out badly: the chip showed `70/66` in red while requests still went through, and "70 out of 66" reads like a bug. So the plugin uses the **average of all cutoffs in the last 30 days**. That is the middle of the range: below it you have headroom, above it the limit is probably close.
 
+### Why the counter never goes down
+
+OpenCode deletes closed sessions from its local database, so `session/stats` eventually reports fewer requests than you actually spent — down to `0 out of 109` after a large session is closed. The plugin remembers the highest count seen in the current window and never lets the counter fall back inside one window: even if a session disappears, its requests stay counted. The mark lives in the plugin's memory (`ctx.storage.memory`); nothing is written to disk, and a new window starts it over.
+
 ### Options
 
 ```jsonc
@@ -197,7 +205,7 @@ Using the minimum turned out badly: the chip showed `70/66` in red while request
 5. A live error switches the chip to `⛔` immediately; the next successful step, or the reset itself, switches it back.
 6. The pace is measured over the last hour and turns into a "cutoff in ~1 h" forecast.
 
-The plugin writes nothing to disk — no config, no temporary files. History is re-read from the server and lives in memory only, so it survives plugin reloads and app restarts and leaves no garbage behind.
+The plugin writes nothing to disk — no config, no temporary files. History is re-read from the server, and the high-water mark lives in the plugin's memory, so nothing is left behind.
 
 ### Limitations
 

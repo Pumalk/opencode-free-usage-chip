@@ -152,6 +152,46 @@ module.exports = Plugin.define({
     const resetAt = (now) => boundaryAfter(now, anchor())
     const windowStart = (now) => resetAt(now) - DAY_MS
 
+    // Highest count seen in the current window, kept in the plugin's memory.
+    // A finished session can be deleted from the database, but its requests were
+    // still spent, so the counter must not fall back to zero inside one window.
+    // storage.memory returns [store, setStore]: the first item is the reactive
+    // value itself, the second one is a setter that takes an updater function.
+    let mark = null
+    try {
+      const pair = ctx.storage.memory("window-mark", { initial: { window: 0, used: 0, tokens: 0 } })
+      if (Array.isArray(pair) && pair[0] && typeof pair[1] === "function") {
+        mark = { value: pair[0], write: pair[1] }
+      }
+    } catch {
+      mark = null
+    }
+
+    const readMark = (win) => {
+      if (!mark) return null
+      try {
+        const m = mark.value
+        if (!m || m.window !== win) return null
+        return { used: Math.max(0, Number(m.used) || 0), tokens: Math.max(0, Number(m.tokens) || 0) }
+      } catch {
+        return null
+      }
+    }
+
+    const writeMark = (win, u, t) => {
+      if (!mark) return
+      try {
+        // The storage setter takes a store updater, not a plain object.
+        mark.write((d) => {
+          d.window = win
+          d.used = u
+          d.tokens = t
+        })
+      } catch {
+        /* the mark is optional */
+      }
+    }
+
     // Only cutoffs with a measured step count are usable as a reference.
     const known = () => cutoffs().filter((h) => Number.isFinite(h.steps) && h.steps > 0)
 
@@ -326,17 +366,24 @@ module.exports = Plugin.define({
           blockedUntil = 0
         }
         const totals = await windowTotals(windowStart(now), now)
-        setUsed(totals.steps)
-        setTotalTokens(totals.tokens)
-        setFailed(false)
-
         const win = windowStart(now)
+        const saved = readMark(win)
+
+        // Never go backwards inside one window: a finished session can be
+        // removed from the database, but the requests were still spent.
+        const u = Math.max(totals.steps, saved ? saved.used : 0)
+        const t = Math.max(totals.tokens, saved ? saved.tokens : 0)
+        setUsed(u)
+        setTotalTokens(t)
+        setFailed(false)
+        writeMark(win, u, t)
+
         if (win !== lastWindow) {
           lastWindow = win
           prevUsed = null
         }
-        maybeWarn(now, totals.steps)
-        prevUsed = totals.steps
+        maybeWarn(now, u)
+        prevUsed = u
       } catch (err) {
         setFailed(true)
       } finally {
@@ -397,6 +444,8 @@ module.exports = Plugin.define({
           }
         }
 
+        const previous = new Map(cutoffs().map((h) => [h.key, h]))
+
         for (const hit of groups.values()) {
           const cacheKey = `${hit.resetAt - DAY_MS}:${hit.at}`
           if (totalsCache.has(cacheKey)) {
@@ -409,8 +458,10 @@ module.exports = Plugin.define({
             hit.tokens = totals.tokens
             totalsCache.set(cacheKey, { steps: totals.steps, tokens: totals.tokens })
           } catch {
-            hit.steps = null
-            hit.tokens = null
+            // Keep the previous measurement so the average does not jump.
+            const prev = previous.get(hit.key)
+            hit.steps = prev && Number.isFinite(prev.steps) ? prev.steps : null
+            hit.tokens = prev && Number.isFinite(prev.tokens) ? prev.tokens : null
           }
         }
 
@@ -436,6 +487,16 @@ module.exports = Plugin.define({
       setAnchor(Math.round(anchorOfDay(reset) / 1000) * 1000)
       blockedUntil = reset
       setBlocked(true)
+
+      // Remember this cutoff right away: the session may be deleted before the
+      // next history scan, and then the measurement would be lost.
+      const key = Math.round(reset / MINUTE_MS)
+      const hit = { key, at: now, resetAt: reset, steps: used(), tokens: totalTokens() }
+      setCutoffs((prev) =>
+        prev.some((h) => h.key === key)
+          ? prev
+          : [...prev, hit].sort((a, b) => a.resetAt - b.resetAt),
+      )
       if (now - lastToastAt > 60_000) {
         lastToastAt = now
         toast(
