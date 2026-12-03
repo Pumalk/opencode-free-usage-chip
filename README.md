@@ -29,23 +29,23 @@
 
 Нужен **OpenCode Desktop 2.4+**. GUI-API плагинов пока помечен как экспериментальный, поэтому после крупного обновления Desktop плагин может потребовать обновления.
 
-Из npm:
+Пока пакет не опубликован в npm, установка — из локальной папки:
 
 ```jsonc
 // ~/.config/opencode/opencode.json
 {
   "plugins": [
-    { "package": "opencode-free-usage-chip" }
+    { "package": "C:/Users/you/.config/opencode/free-usage-chip" }
   ]
 }
 ```
 
-Из локальной папки:
+После публикации в npm можно будет указать только имя пакета:
 
 ```jsonc
 {
   "plugins": [
-    { "package": "C:/Users/you/.config/opencode/free-usage-chip" }
+    { "package": "opencode-free-usage-chip" }
   ]
 }
 ```
@@ -142,23 +142,23 @@ Click the chip (or run **Free usage: details** from the command palette) for the
 
 Requires **OpenCode Desktop 2.4+**. The GUI plugin API is still marked experimental, so a future Desktop update may need a plugin update.
 
-From npm:
+Until the package is published to npm, install from a local checkout:
 
 ```jsonc
 // ~/.config/opencode/opencode.json
 {
   "plugins": [
-    { "package": "opencode-free-usage-chip" }
+    { "package": "C:/Users/you/.config/opencode/free-usage-chip" }
   ]
 }
 ```
 
-From a local checkout:
+Once it is on npm, the package name alone will be enough:
 
 ```jsonc
 {
   "plugins": [
-    { "package": "C:/Users/you/.config/opencode/free-usage-chip" }
+    { "package": "opencode-free-usage-chip" }
   ]
 }
 ```
