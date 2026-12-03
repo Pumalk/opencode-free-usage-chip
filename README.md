@@ -1,6 +1,6 @@
 # opencode-free-usage-chip
 
-**Версия: 0.4.1**
+**Версия: 0.4.2**
 
 Чип в шапке сессии OpenCode Desktop: сколько запросов вы сделали на Free-плане, насколько вы близко к среднему порогу, после которого лимит срабатывал, и точное время сброса.
 
@@ -58,9 +58,11 @@ OpenCode не отдаёт остаток бесплатных запросов:
 
 Брать минимум оказалось плохо: чип показывал `70/66` и краснел, хотя запросы продолжали проходить — «70 из 66» читается как ошибка. Поэтому плагин берёт **среднее по всем обрывам за последние 30 дней**. Это середина диапазона: ниже неё вы в запасе, выше — лимит, скорее всего, уже близко.
 
-## Почему счётчик не уменьшается
+## Почему счётчик и обрывы не уменьшаются
 
 Закрытые сессии OpenCode удаляются из локальной базы, поэтому `session/stats` со временем начинает показывать меньше запросов, чем вы реально потратили — вплоть до `0 из 109` после завершения большой сессии. Плагин запоминает максимум, увиденный в текущем окне, и внутри одного окна счётчик не идёт назад: даже если сессия исчезла, её запросы остаются учтёнными. Отметка живёт в памяти плагина (`ctx.storage.memory`), на диск ничего не пишется, а с новым окном начинается заново.
+
+То же правило применяется к самим измерениям обрывов: если сессии с ошибкой `free-limit` удалить, повторный расчёт через `session/stats` может вернуть меньше шагов. Плагин берёт максимум из прежнего и нового значения, поэтому однажды зафиксированный обрыв уже не уменьшается.
 
 ## Опции
 
@@ -113,7 +115,7 @@ MIT
 
 # opencode-free-usage-chip
 
-**Version: 0.4.1**
+**Version: 0.4.2**
 
 A tiny chip in the OpenCode Desktop session header that shows how many requests you have made on the Free plan today, how close you are to the average point where the limit has stopped you, and the exact time of the reset.
 
@@ -169,9 +171,11 @@ OpenCode does not expose a remaining-free-requests API: `experimental.usage.limi
 
 Using the minimum turned out badly: the chip showed `70/66` in red while requests still went through, and "70 out of 66" reads like a bug. So the plugin uses the **average of all cutoffs in the last 30 days**. That is the middle of the range: below it you have headroom, above it the limit is probably close.
 
-### Why the counter never goes down
+### Why the counter and cutoffs never go down
 
 OpenCode deletes closed sessions from its local database, so `session/stats` eventually reports fewer requests than you actually spent — down to `0 out of 109` after a large session is closed. The plugin remembers the highest count seen in the current window and never lets the counter fall back inside one window: even if a session disappears, its requests stay counted. The mark lives in the plugin's memory (`ctx.storage.memory`); nothing is written to disk, and a new window starts it over.
+
+The same rule applies to the measured cutoffs themselves: if the sessions that produced a `free-limit` error are deleted, a re-measurement through `session/stats` can return fewer steps. The plugin keeps `max(previous, fresh)`, so a cutoff already recorded never shrinks.
 
 ### Options
 

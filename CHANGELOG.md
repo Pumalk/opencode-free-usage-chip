@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.2
+
+- A cutoff measurement no longer shrinks after its sessions are deleted. `scanHistory()` re-measures past `provider.free-limit` windows through `session/stats`, and those totals can drop after cleanup; the plugin now keeps `max(previous, fresh)` for both steps and tokens.
+- This complements the 0.4.1 in-window high-water mark. Nothing is written to disk.
+
 ## 0.4.1
 
 - The counter no longer drops after a session is closed. OpenCode deletes closed sessions from its local database, so `session/stats` used to lose their requests (down to `0 out of 109`). The plugin now keeps the highest count seen in the current window in memory (`ctx.storage.memory`) and never goes backwards inside one window.

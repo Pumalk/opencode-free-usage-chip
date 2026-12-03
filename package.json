@@ -1,6 +1,6 @@
 {
   "name": "opencode-free-usage-chip",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "OpenCode Desktop header chip: Free-plan requests used, the average cutoff over the last month, a pace forecast and the exact reset time.",
   "keywords": [
     "opencode",

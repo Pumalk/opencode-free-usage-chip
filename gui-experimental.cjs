@@ -446,22 +446,36 @@ module.exports = Plugin.define({
 
         const previous = new Map(cutoffs().map((h) => [h.key, h]))
 
+        // A closed session is deleted from the database, so a re-measurement can
+        // come back smaller than before. Never lower a known cutoff: the requests
+        // were spent even if their session is gone.
+        const keepMax = (fresh, prev) => {
+          if (!Number.isFinite(fresh)) return prev
+          if (!Number.isFinite(prev)) return fresh
+          return Math.max(fresh, prev)
+        }
+
         for (const hit of groups.values()) {
           const cacheKey = `${hit.resetAt - DAY_MS}:${hit.at}`
+          const prev = previous.get(hit.key)
+          const prevSteps = prev && Number.isFinite(prev.steps) ? prev.steps : null
+          const prevTokens = prev && Number.isFinite(prev.tokens) ? prev.tokens : null
+
           if (totalsCache.has(cacheKey)) {
-            Object.assign(hit, totalsCache.get(cacheKey))
+            const cached = totalsCache.get(cacheKey)
+            hit.steps = keepMax(cached.steps, prevSteps)
+            hit.tokens = keepMax(cached.tokens, prevTokens)
             continue
           }
           try {
             const totals = await windowTotals(hit.resetAt - DAY_MS, hit.at)
-            hit.steps = totals.steps
-            hit.tokens = totals.tokens
-            totalsCache.set(cacheKey, { steps: totals.steps, tokens: totals.tokens })
+            hit.steps = keepMax(totals.steps, prevSteps)
+            hit.tokens = keepMax(totals.tokens, prevTokens)
+            totalsCache.set(cacheKey, { steps: hit.steps, tokens: hit.tokens })
           } catch {
             // Keep the previous measurement so the average does not jump.
-            const prev = previous.get(hit.key)
-            hit.steps = prev && Number.isFinite(prev.steps) ? prev.steps : null
-            hit.tokens = prev && Number.isFinite(prev.tokens) ? prev.tokens : null
+            hit.steps = prevSteps
+            hit.tokens = prevTokens
           }
         }
 
